@@ -362,6 +362,50 @@ describe('ChatRecordingService', () => {
       expect(conversation.sessionId).toBe('old-session-id');
     });
 
+    it('should keep the last message when resuming a JSONL file without a trailing newline', async () => {
+      const chatsDir = path.join(testTempDir, 'chats');
+      fs.mkdirSync(chatsDir, { recursive: true });
+      const sessionFile = path.join(chatsDir, 'session-no-newline.jsonl');
+      const time = new Date().toISOString();
+      fs.writeFileSync(
+        sessionFile,
+        JSON.stringify({
+          sessionId: 'no-newline-id',
+          projectHash: 'test-project-hash',
+          startTime: time,
+          lastUpdated: time,
+        }) +
+          '\n' +
+          JSON.stringify({
+            id: 'last',
+            type: 'user',
+            timestamp: time,
+            content: 'Important message',
+          }),
+      );
+
+      const before = (await loadConversationRecord(
+        sessionFile,
+      )) as ConversationRecord;
+      expect(before.messages.map((m) => m.id)).toEqual(['last']);
+
+      await chatRecordingService.initialize({
+        filePath: sessionFile,
+        conversation: before,
+      });
+      chatRecordingService.recordMessage({
+        id: 'follow-up',
+        type: 'user',
+        content: 'Follow up',
+        model: undefined,
+      });
+
+      const after = (await loadConversationRecord(
+        sessionFile,
+      )) as ConversationRecord;
+      expect(after.messages.map((m) => m.id)).toEqual(['last', 'follow-up']);
+    });
+
     it('should safely handle resumed session files with undefined messages and initialize array', async () => {
       const chatsDir = path.join(testTempDir, 'chats');
       fs.mkdirSync(chatsDir, { recursive: true });

@@ -769,6 +769,8 @@ export class ChatRecordingService {
                 },
               });
             }
+          } else {
+            this.ensureTrailingNewline(this.conversationFile);
           }
 
           this.rebuildIndexAndWindow(this.cachedConversation.messages);
@@ -953,6 +955,32 @@ export class ChatRecordingService {
         this.cachedConversation.messages.length < this.messageOrder.length;
     } else {
       this.hasEvictedMessages = false;
+    }
+  }
+
+  /**
+   * Appends a newline to an existing JSONL file whose last line is not
+   * terminated, so the next appended record starts on its own line instead of
+   * being merged into (and invalidating) the last one.
+   */
+  private ensureTrailingNewline(filePath: string): void {
+    let fd: number | undefined;
+    try {
+      const { size } = fs.statSync(filePath);
+      if (size === 0) return;
+      fd = fs.openSync(filePath, 'r');
+      const lastByte = Buffer.alloc(1);
+      fs.readSync(fd, lastByte, 0, 1, size - 1);
+      if (lastByte[0] !== 0x0a) {
+        fs.appendFileSync(filePath, '\n');
+      }
+    } catch (error) {
+      debugLogger.warn(
+        'Failed to ensure trailing newline in session file:',
+        error,
+      );
+    } finally {
+      if (fd !== undefined) fs.closeSync(fd);
     }
   }
 
